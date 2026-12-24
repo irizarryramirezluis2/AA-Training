@@ -24,7 +24,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
     const cleanName = name.trim().replace(/\s+/g, " ");
 
     if (!user?.id || !user?.email) {
-      setError("Please sign in to your account first.");
+      setError("Please sign in to your account before creating a profile.");
       return;
     }
 
@@ -36,6 +36,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
     setLoading(true);
 
     try {
+      // First check whether this authenticated account already owns a profile.
       const existing = await base44.entities.Member.filter({
         created_by_id: user.id,
       });
@@ -53,6 +54,8 @@ export default function AuthGate({ user, onProfileLoaded }) {
         return;
       }
 
+      // A normal member profile is always created with no admin privileges.
+      // Backend entity permissions must enforce this restriction too.
       const created = await base44.entities.Member.create({
         member_name: cleanName,
         email: user.email,
@@ -66,19 +69,19 @@ export default function AuthGate({ user, onProfileLoaded }) {
       });
 
       if (!created?.id) {
-        throw new Error("Profile creation failed.");
+        throw new Error("The profile could not be confirmed.");
       }
 
       toast({
         title: t("msg.profile_created"),
+        description: "Your training profile is ready.",
       });
 
       onProfileLoaded(created);
     } catch (err) {
-      console.error("Training profile error:", err);
-
+      console.error("Profile creation failed:", err);
       setError(
-        "Unable to create or load your profile. Try again or contact an administrator."
+        "We could not create or load your profile. Please try again or contact an administrator."
       );
     } finally {
       setLoading(false);
@@ -125,32 +128,38 @@ export default function AuthGate({ user, onProfileLoaded }) {
           </p>
         </div>
 
-        <h2
-          className="text-xl font-bold mb-2"
-          style={{ color: "var(--training-ink)" }}
-        >
-          Complete your training profile
-        </h2>
+        <div className="mb-6">
+          <h2
+            className="text-xl font-bold mb-2"
+            style={{ color: "var(--training-ink)" }}
+          >
+            Complete your training profile
+          </h2>
 
-        <p
-          className="text-sm mb-5"
-          style={{ color: "var(--training-muted)" }}
-        >
-          Your account is authenticated. Enter your display name to set up
-          your training profile.
-        </p>
+          <p
+            className="text-sm"
+            style={{ color: "var(--training-muted)" }}
+          >
+            Your account is signed in. Create your profile to access your
+            training progress.
+          </p>
+        </div>
 
         {user?.email && (
-          <div className="glass-card p-3 rounded-xl text-sm mb-5">
-            <p className="font-semibold">Authenticated account</p>
-            <p className="break-all">{user.email}</p>
+          <div className="mb-5 p-3 rounded-xl glass-card text-sm">
+            <span className="font-semibold">Signed in as:</span>
+            <div className="break-all">{user.email}</div>
           </div>
         )}
 
         {error && (
           <div
             role="alert"
-            className="text-red-400 text-sm mb-4 text-center"
+            className="mb-4 p-3 rounded-lg text-sm"
+            style={{
+              background: "rgba(220,38,38,0.12)",
+              color: "#ef4444",
+            }}
           >
             {error}
           </div>
@@ -173,16 +182,20 @@ export default function AuthGate({ user, onProfileLoaded }) {
               maxLength={80}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="input-field w-full"
-              placeholder="John D"
+              placeholder="Enter your name"
               required
+              className="input-field w-full rounded-xl p-3 border bg-transparent"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading || !user?.id || !user?.email}
-            className="btn-primary w-full"
+            className="btn-primary w-full py-3 rounded-xl font-bold transition disabled:opacity-50"
+            style={{
+              background: "#2563eb",
+              color: "#ffffff",
+            }}
           >
             {loading ? "Creating profile..." : "Create training profile"}
           </button>
@@ -192,8 +205,8 @@ export default function AuthGate({ user, onProfileLoaded }) {
           className="text-xs text-center mt-6"
           style={{ color: "var(--training-muted)" }}
         >
-          Administrator permissions are assigned separately. Registration
-          does not grant administrator access.
+          Administrator permissions are assigned separately and cannot be
+          obtained through profile registration.
         </p>
       </div>
     </div>
