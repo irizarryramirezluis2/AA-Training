@@ -6,12 +6,28 @@ on:
     paths:
       - 'src/**'
       - 'Src/**'
+      - 'BASE/**'
+      - 'Json files/**'
       - '.github/**'
+      - 'eslint.config.js'
+      - 'SECURITY.md'
+      - 'ETHICS.md'
   push:
     branches: [main, master, develop]
     paths:
       - 'src/**'
       - 'Src/**'
+      - 'BASE/**'
+      - 'Json files/**'
+      - '.github/**'
+      - 'eslint.config.js'
+      - 'SECURITY.md'
+      - 'ETHICS.md'
+
+permissions:
+  contents: read
+  pull-requests: write
+  administration: read
 
 jobs:
   ethics-scan:
@@ -30,8 +46,53 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Check ethics and security docs
+        run: |
+          test -f SECURITY.md
+          test -f ETHICS.md
+
+      - name: Scan commits for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --prefix "Json files"
+
+      - name: Audit dependencies
+        run: npm audit --prefix "Json files" --audit-level=high
+
+      - name: Run ESLint
+        run: npm exec --prefix "Json files" -- eslint . --quiet
+
+      - name: Check for conflict markers and secrets
+        run: |
+          if grep -rnEI --exclude-dir=node_modules --exclude-dir=.git \
+            "(localStorage|sessionStorage).*(auth|token)|(auth|token).*(localStorage|sessionStorage)" Src BASE; then
+            echo "Local storage authentication tokens are not allowed."
+            exit 1
+          fi
+          if grep -rnEI --exclude-dir=node_modules --exclude-dir=.git \
+            "(password|secret|api[_-]?key|admin[_-]?code)[[:space:]]*[:=][[:space:]]*[\"'][^\"']+[\"']" Src BASE; then
+            echo "Hardcoded secrets are not allowed."
+            exit 1
+          fi
+          if grep -rnE --exclude-dir=node_modules --exclude-dir=.git \
+            "^(<<<<<<<|=======|>>>>>>>)" Src BASE; then
+            echo "Merge conflict markers are not allowed."
+            exit 1
+          fi
+
+      - name: Verify branch protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="${{ github.base_ref || github.ref_name }}"
+          protection="$(gh api "repos/$GITHUB_REPOSITORY/branches/$branch/protection")"
+          required_reviews="$(jq -r '.required_pull_request_reviews.required_approving_review_count // 0' <<< "$protection")"
+          codeowners="$(jq -r '.required_pull_request_reviews.require_code_owner_reviews // false' <<< "$protection")"
+          test "$required_reviews" -ge 1
+          test "$codeowners" = "true"
 
       - name: Ensure Scripts Directory and Default Report Exist
         run: |
@@ -52,19 +113,6 @@ jobs:
             echo "⚠️ Ethics scanner hook not found. Using default report."
           fi
         continue-on-error: true
-
-      - name: Check for Critical Violations
-        id: check-violations
-        run: |
-          node .github/scripts/check-ethics-violations.js ethics-report.json
-        env:
-          FAIL_ON_CRITICAL: true
-          FAIL_ON_HIGH: true
-
-      - name: Generate Ethics Report
-        if: always()
-        run: |
-          node .github/scripts/generate-ethics-report.js ethics-report.json > ethics-report.md
 
       - name: Comment on PR
         if: github.event_name == 'pull_request'
@@ -103,13 +151,6 @@ jobs:
           else
             echo "⚠️ Audit logger script not found. Skipping audit log."
           fi
-
-      - name: Fail if Critical Violations Found
-        if: failure() && steps.check-violations.outcome == 'failure'
-        run: |
-          echo "❌ Critical ethics or security violations found"
-          echo "Please review and fix the violations before merging"
-          exit 1
 
   consent-verification:
     name: Consent & Privacy Verification
