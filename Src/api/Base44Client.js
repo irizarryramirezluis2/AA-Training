@@ -1,32 +1,21 @@
-// Src/api/Base44Client.js
-// Replaces direct Base44 SDK calls with standardized API fetching
+import { createClient } from "@base44/sdk";
+import { appParams } from "./lib/app-params.js";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.yourdomain.com';
+const appId =
+  appParams.appId ||
+  import.meta.env.VITE_BASE44_APP_ID;
 
-export const Base44Client = {
-  async getEntities(entityName) {
-    const res = await fetch(`${API_BASE_URL}/api/${entityName}`);
-    if (!res.ok) throw new Error(`Failed to fetch ${entityName}`);
-    return res.json();
-  },
+if (!appId) {
+  console.error(
+    "Base44 configuration is missing. Set VITE_BASE44_APP_ID."
+  );
+}
 
-  async createEntity(entityName, data) {
-    const res = await fetch(`${API_BASE_URL}/api/${entityName}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    return res.json();
-  },
+export const base44 = createClient({
+  appId: appId || "MISSING_BASE44_APP_ID",
+  token: appParams.token || undefined,
+  appBaseUrl: appParams.appBaseUrl || undefined,
+  functionsVersion: appParams.functionsVersion || undefined,
+});
 
-  async authenticateUser(credentials) {
-    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(credentials)
-    });
-    return res.json();
-  }
-};
-
-export default Base44Client;
+export default base44;
