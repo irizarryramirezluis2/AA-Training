@@ -26,11 +26,7 @@ const AuthenticatedApp = () => {
   const { user, isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin, logout } = useAuth();
 
   // Resolve current active user context
-  const currentUser = user || {
-    id: 'admin_root',
-    role: 'Admin L4',
-    email: 'admin@system.local'
-  };
+  const currentUser = user;
 
   // Show loading spinner while checking app public settings or auth status
   if (isLoadingPublicSettings || isLoadingAuth) {
