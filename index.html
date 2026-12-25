@@ -882,24 +882,79 @@
 
     function renderEvaluations(box) {
       const l4 = getAdminLevel() === 4;
-      box.innerHTML = `<h3 class="font-bold text-xl">Scenario Reviews</h3><div class="grid gap-3 mt-4">${members().filter(m => eligible(m) || l4).map(m => `<article class="admin-row"><b>${esc(m.member_name)}</b><p class="text-xs text-[var(--muted)]">${esc(m.submission_link || "No link")}</p><div class="flex flex-wrap gap-2 mt-2"><button class="action-btn primary cert-btn" data-id="${m.__backendId}" type="button">Approve &amp; Certify</button>${m.certified && can("revoke") ? `<button class="action-btn danger rev-btn" data-id="${m.__backendId}" type="button">Revoke Cert</button>` : ""}${l4 ? `<button class="action-btn l4 l4-cert" data-id="${m.__backendId}" type="button">L4 Override Certify</button>` : ""}</div></article>`).join("")}</div>`;
-      box.querySelectorAll(".cert-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        await store.update({ ...m, certified: true, completed_at: new Date().toISOString() });
-        await audit("certify", "success", m.member_name, "Certified"); renderEvaluations(box); renderAll();
+      box.textContent = "";
+
+      const title = document.createElement("h3");
+      title.className = "font-bold text-xl";
+      title.textContent = "Scenario Reviews";
+      box.append(title);
+
+      const grid = document.createElement("div");
+      grid.className = "grid gap-3 mt-4";
+
+      members().filter(m => eligible(m) || l4).forEach(m => {
+        const article = document.createElement("article");
+        article.className = "admin-row";
+
+        const name = document.createElement("b");
+        name.textContent = m.member_name || "";
+        article.append(name);
+
+        const link = document.createElement("p");
+        link.className = "text-xs text-[var(--muted)]";
+        link.textContent = m.submission_link || "No link";
+        article.append(link);
+
+        const actions = document.createElement("div");
+        actions.className = "flex flex-wrap gap-2 mt-2";
+
+        const certBtn = document.createElement("button");
+        certBtn.className = "action-btn primary cert-btn";
+        certBtn.dataset.id = m.__backendId;
+        certBtn.type = "button";
+        certBtn.textContent = "Approve & Certify";
+        certBtn.onclick = async () => {
+          const member = members().find(x => x.__backendId === certBtn.dataset.id);
+          await store.update({ ...member, certified: true, completed_at: new Date().toISOString() });
+          await audit("certify", "success", member.member_name, "Certified"); renderEvaluations(box); renderAll();
+        };
+        actions.append(certBtn);
+
+        if (m.certified && can("revoke")) {
+          const revBtn = document.createElement("button");
+          revBtn.className = "action-btn danger rev-btn";
+          revBtn.dataset.id = m.__backendId;
+          revBtn.type = "button";
+          revBtn.textContent = "Revoke Cert";
+          revBtn.onclick = async () => {
+            const member = members().find(x => x.__backendId === revBtn.dataset.id);
+            await store.update({ ...member, certified: false });
+            await audit("revoke_cert", "success", member.member_name, "Revoked"); renderEvaluations(box); renderAll();
+          };
+          actions.append(revBtn);
+        }
+
+        if (l4) {
+          const l4Btn = document.createElement("button");
+          l4Btn.className = "action-btn l4 l4-cert";
+          l4Btn.dataset.id = m.__backendId;
+          l4Btn.type = "button";
+          l4Btn.textContent = "L4 Override Certify";
+          l4Btn.onclick = () => {
+            const member = members().find(x => x.__backendId === l4Btn.dataset.id);
+            requestL4(`Force certify ${member.member_name}?`, async () => {
+              await store.update({ ...member, certified: true, certification_override_used: true, completed_at: new Date().toISOString() });
+              await audit("l4_cert_override", "success", member.member_name, "Override certify"); renderEvaluations(box); renderAll();
+            });
+          };
+          actions.append(l4Btn);
+        }
+
+        article.append(actions);
+        grid.append(article);
       });
-      box.querySelectorAll(".rev-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        await store.update({ ...m, certified: false });
-        await audit("revoke_cert", "success", m.member_name, "Revoked"); renderEvaluations(box); renderAll();
-      });
-      box.querySelectorAll(".l4-cert").forEach(b => b.onclick = () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        requestL4(`Force certify ${m.member_name}?`, async () => {
-          await store.update({ ...m, certified: true, certification_override_used: true, completed_at: new Date().toISOString() });
-          await audit("l4_cert_override", "success", m.member_name, "Override certify"); renderEvaluations(box); renderAll();
-        });
-      });
+
+      box.append(grid);
     }
 
     function renderAssignments(box) {
