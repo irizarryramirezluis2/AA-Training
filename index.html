@@ -977,8 +977,9 @@
       };
       box.innerHTML = `<h3 class="font-bold text-xl">User Management</h3><div class="grid gap-3 mt-4">${members().map(m => {
         const editable = canManage(m);
+        const safeId = esc(String(m.__backendId));
         const options = `<option value="null">View Only</option><option value="0">Level 0 (Member)</option><option value="1">Level 1</option><option value="2">Level 2</option>${l4 ? `<option value="3">Level 3</option><option value="4">Level 4</option>` : `<option value="3" disabled>Level 3 (protected)</option><option value="4" disabled>Level 4 (protected)</option>`}`;
-        return `<article class="admin-row"><b>${esc(m.member_name)}</b><div class="flex flex-wrap gap-2 mt-2"><select class="input-field max-w-[180px] r-sel" data-id="${m.__backendId}" ${editable ? "" : "disabled"}>${options}</select>${(m.admin_level === null || typeof m.admin_level === "undefined") && editable ? `<button class="action-btn primary g0-btn" data-id="${m.__backendId}" type="button">Grant Regular (0)</button>` : ""}${editable ? `<button class="action-btn soft sr-btn" data-id="${m.__backendId}" type="button">Save Role</button><button class="action-btn soft susp-btn" data-id="${m.__backendId}" type="button">${isSuspended(m) ? "Restore" : "Suspend"}</button>` : ""}${l4 && !isAaAdminRecord(m) ? `<button class="action-btn danger del-btn" data-id="${m.__backendId}" type="button">Delete User</button>` : ""}</div></article>`;
+        return `<article class="admin-row"><b>${esc(m.member_name)}</b><div class="flex flex-wrap gap-2 mt-2"><select class="input-field max-w-[180px] r-sel" data-id="${safeId}" ${editable ? "" : "disabled"}>${options}</select>${(m.admin_level === null || typeof m.admin_level === "undefined") && editable ? `<button class="action-btn primary g0-btn" data-id="${safeId}" type="button">Grant Regular (0)</button>` : ""}${editable ? `<button class="action-btn soft sr-btn" data-id="${safeId}" type="button">Save Role</button><button class="action-btn soft susp-btn" data-id="${safeId}" type="button">${isSuspended(m) ? "Restore" : "Suspend"}</button>` : ""}${l4 && !isAaAdminRecord(m) ? `<button class="action-btn danger del-btn" data-id="${safeId}" type="button">Delete User</button>` : ""}</div></article>`;
       }).join("")}</div>`;
       box.querySelectorAll(".r-sel").forEach(s => { const lv = members().find(x => x.__backendId === s.dataset.id).admin_level; s.value = lv === null || typeof lv === "undefined" ? "null" : String(lv); });
       box.querySelectorAll(".g0-btn").forEach(b => b.onclick = async () => {
@@ -986,7 +987,10 @@
         await store.update({ ...m, admin_level: 0 }); await audit("role_grant_0", "success", m.member_name, "Promoted to 0"); renderUsers(box);
       });
       box.querySelectorAll(".sr-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id), val = box.querySelector(`.r-sel[data-id="${m.__backendId}"]`).value;
+        const m = members().find(x => x.__backendId === b.dataset.id);
+        const sel = Array.from(box.querySelectorAll(".r-sel")).find(x => x.dataset.id === String(m.__backendId));
+        if (!sel) return toast("Unable to find role selector.", true);
+        const val = sel.value;
         const target = val === "null" ? null : Number(val);
         if (!canManage(m) || (level === 3 && target !== null && target >= 3)) return toast("Role exceeds your authority.", true);
         await store.update({ ...m, admin_level: target });
