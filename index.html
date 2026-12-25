@@ -62,7 +62,7 @@
           </div>
           <button id="mfa-cancel" class="icon-btn" type="button"><i data-lucide="x"></i><span>Close</span></button>
         </div>
-        <p id="mfa-copy" class="text-sm mt-3 text-[var(--muted)]">Enter one of your level's 5 single-use alphanumeric codes (6–8 characters). Once used, a code cannot be reused.</p>
+        <p id="mfa-copy" class="text-sm mt-3 text-[var(--muted)]">Enter one of your level's 5 single-use alphanumeric codes (6-8 characters). Once used, a code cannot be reused.</p>
         <form id="mfa-form" class="grid gap-3 mt-5">
           <label class="text-sm font-bold" for="mfa-token">Verification Code</label>
           <input id="mfa-token" class="input-field uppercase" type="text" maxlength="8" autocomplete="one-time-code" placeholder="e.g. L4D8F3G" required>
@@ -112,7 +112,7 @@
         <button class="nav-btn" type="button" data-slide="course">Course Submissions</button>
         <button class="nav-btn" type="button" data-slide="level4">Level 4 Scenario</button>
         <button class="nav-btn" type="button" data-slide="achievement">Achievements</button>
-        <button class="nav-btn" type="button" data-slide="qa">Q&A</button>
+        <button class="nav-btn" type="button" data-slide="qa">Q&amp;A</button>
         <button class="nav-btn" type="button" data-slide="settings">Settings</button>
       </div>
     </nav>
@@ -123,7 +123,7 @@
           <div class="prism-surface p-7">
             <p class="text-xs tracking-[.18em] uppercase text-[var(--gold)] font-bold">Your design pathway</p>
             <h2 class="heading-font text-2xl mt-2">Build creative confidence, one approved level at a time.</h2>
-            <p class="mt-4 text-sm text-[var(--muted)]">Complete Levels 1–3, submit certificates for review, complete your assigned Level 4 scenario, and download your certificate.</p>
+            <p class="mt-4 text-sm text-[var(--muted)]">Complete Levels 1-3, submit certificates for review, complete your assigned Level 4 scenario, and download your certificate.</p>
             <button class="action-btn primary mt-6" type="button" data-slide="course">Submit Course Certificates</button>
           </div>
           <div class="prism-surface overflow-hidden min-h-[260px]">
@@ -146,7 +146,7 @@
 
       <section id="slide-achievement" class="slide">
         <div class="prism-surface p-6">
-          <h2 class="heading-font text-2xl">Achievements & Certification</h2>
+          <h2 class="heading-font text-2xl">Achievements &amp; Certification</h2>
           <div id="certificate-status" class="mt-5"></div>
           <div id="achievement-grid" class="grid md:grid-cols-4 gap-4 mt-7"></div>
         </div>
@@ -154,7 +154,7 @@
 
       <section id="slide-qa" class="slide">
         <div class="prism-surface p-6">
-          <h2 class="heading-font text-2xl">Q&A</h2>
+          <h2 class="heading-font text-2xl">Q&amp;A</h2>
           <form id="qa-form" class="glass-card p-5 mt-5">
             <label class="text-sm font-bold" for="qa-input">Ask a question</label>
             <textarea id="qa-input" class="input-field mt-2 min-h-[100px]"></textarea>
@@ -166,7 +166,7 @@
 
       <section id="slide-settings" class="slide">
         <div class="prism-surface p-6">
-          <h2 class="heading-font text-2xl">Settings & Data</h2>
+          <h2 class="heading-font text-2xl">Settings &amp; Data</h2>
           <div class="glass-card p-5 mt-5">
             <label class="block text-sm mb-2" for="settings-name">Display Username</label>
             <input id="settings-name" class="input-field" type="text">
@@ -180,7 +180,7 @@
             <p id="admin-code-status" class="text-sm text-[var(--muted)] mt-2 helper" aria-live="polite"></p>
           </form>
           <div class="glass-card p-5 mt-5">
-            <h3 class="font-bold">Scenario Settings & Catalog</h3>
+            <h3 class="font-bold">Scenario Settings &amp; Catalog</h3>
             <p class="text-sm text-[var(--muted)] mt-1">Configure default scenario options and review all available scenarios and reference URLs.</p>
             <div class="grid md:grid-cols-3 gap-3 mt-4">
               <div>
@@ -213,7 +213,7 @@
             <div id="scenario-catalog" class="grid md:grid-cols-2 gap-3 mt-5"></div>
           </div>
           <div class="glass-card p-5 mt-5">
-            <h3 class="font-bold">Backup & Restore</h3>
+            <h3 class="font-bold">Backup &amp; Restore</h3>
             <p class="text-sm text-[var(--muted)] mt-1">All data saves automatically to browser storage (and Canva Sheet if connected).</p>
             <div class="flex flex-wrap gap-3 mt-4">
               <button id="export-data-btn" class="action-btn soft" type="button">Export JSON Backup</button>
@@ -343,7 +343,7 @@
     let allData = [], currentRecord = null, adminSession = null, pendingOverride = null;
 
     const clean = v => String(v || "").trim();
-    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const norm = v => clean(v).replace(/\s+/g, " ").toLowerCase();
     const isAaAdmin = v => norm(v) === "aa admin";
     const isAaAdminRecord = r => Boolean(r && isAaAdmin(r.member_name));
@@ -453,11 +453,11 @@
     function canOpenSlide(name) {
       if (!currentRecord) return false;
       if (name === "achievement" && (isViewOnlyUser(currentRecord) || !certUnlocked(currentRecord))) {
-        toast("Complete Levels 1–3 and get scenario certification to unlock Achievements.", true);
+        toast("Complete Levels 1-3 and get scenario certification to unlock Achievements.", true);
         return false;
       }
       if (name === "level4" && !level4Unlocked(currentRecord)) {
-        toast("Complete Levels 1–3 and get approval to unlock Level 4.", true);
+        toast("Complete Levels 1-3 and get approval to unlock Level 4.", true);
         return false;
       }
       return true;
@@ -558,7 +558,7 @@
 
       const scBox = document.getElementById("member-scenario"), sc = scenario(currentRecord), prefs = loadScenarioPrefs();
       if (!level4Unlocked(currentRecord)) {
-        scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><p class="text-sm text-[var(--muted)] mt-2">Complete Levels 1–3 to unlock your scenario. Default settings: ${esc(prefs.language)} · ${esc(prefs.theme)} · ${esc(prefs.dimensions)}.</p>`;
+        scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><p class="text-sm text-[var(--muted)] mt-2">Complete Levels 1-3 to unlock your scenario. Default settings: ${esc(prefs.language)} · ${esc(prefs.theme)} · ${esc(prefs.dimensions)}.</p>`;
       } else if (!sc) {
         scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><button id="gen-sc-btn" class="action-btn primary mt-3" type="button" ${ro ? "disabled" : ""}>Generate Balanced Scenario</button>`;
         document.getElementById("gen-sc-btn").onclick = async () => {
@@ -623,7 +623,7 @@
       document.getElementById("achievement-grid").innerHTML = [["Graphic Design", approved(currentRecord, 1)], ["Essentials & Suite", approved(currentRecord, 2)], ["AI Use", approved(currentRecord, 3)], ["Certified", unlocked]].map(([t, ok]) => `<article class="glass-card p-5 text-center ${ok ? "" : "opacity-40"}"><i data-lucide="${ok ? "badge-check" : "lock"}" class="w-8 h-8 mx-auto text-[var(--gold)]"></i><h3 class="font-bold mt-2">${t}</h3></article>`).join("");
       document.getElementById("certificate-status").innerHTML = unlocked
         ? `<div class="certified-banner">CERTIFIED <button id="dl-cert" class="action-btn ml-3" type="button">Download Certificate</button></div>`
-        : `<div class="glass-card p-4 text-sm text-[var(--muted)]">Complete Levels 1–3 and receive scenario certification to unlock your certificate.</div>`;
+        : `<div class="glass-card p-4 text-sm text-[var(--muted)]">Complete Levels 1-3 and receive scenario certification to unlock your certificate.</div>`;
       if (unlocked) document.getElementById("dl-cert").onclick = downloadCertificate;
     }
 
@@ -641,7 +641,7 @@
       x.font = "30px sans-serif"; x.fillStyle = "#a8b4c7";
       const sc = scenario(currentRecord);
       const certId = `PRISM-${currentRecord.__backendId || "LOCAL"}`;
-      x.fillText("Verified coursework: Levels 1–3 approved", 800, 640);
+      x.fillText("Verified coursework: Levels 1-3 approved", 800, 640);
       x.fillText(`Scenario: ${currentRecord.assigned_scenario || "Unassigned"} · ${sc ? sc.title : ""}`, 800, 690);
       x.fillText(`Grade: ${clean(currentRecord.grade) || "Not specified"}`, 800, 740);
       x.fillText(`Certificate ID: ${certId}`, 800, 790);
@@ -728,7 +728,7 @@
       const code = clean(document.getElementById("mfa-token").value).toUpperCase();
       const lvl = getAdminLevel();
       const validList = MFA_CODES[lvl] || [];
-      if (!/^[A-Z0-9]{6,8}$/.test(code)) { document.getElementById("mfa-message").textContent = "Use a 6–8 character alphanumeric code."; return; }
+      if (!/^[A-Z0-9]{6,8}$/.test(code)) { document.getElementById("mfa-message").textContent = "Use a 6-8 character alphanumeric code."; return; }
       if (!validList.includes(code)) { document.getElementById("mfa-message").textContent = "Invalid code for your admin level."; await audit("code_verify", "failed", currentRecord.member_name, "Invalid code"); return; }
       if (loadUsedCodes().includes(code)) { document.getElementById("mfa-message").textContent = "This code has already been used."; await audit("code_verify", "blocked", currentRecord.member_name, "Reused code"); return; }
       saveUsedCode(code);
@@ -805,11 +805,11 @@
         </div>
         <h4 class="font-bold mt-6">Authority Matrix</h4>
         <div class="overflow-auto mt-3"><table class="w-full text-sm"><thead><tr><th class="p-2 text-left">Capability</th><th class="p-2">Level 1</th><th class="p-2">Level 2</th><th class="p-2">Level 3</th><th class="p-2">Level 4</th></tr></thead><tbody>
-          <tr><td class="p-2">View queues & logs</td><td class="p-2">Read-only</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Full + overrides</td></tr>
+          <tr><td class="p-2">View queues &amp; logs</td><td class="p-2">Read-only</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Full + overrides</td></tr>
           <tr><td class="p-2">Announcements, FAQ, pin, translate</td><td class="p-2">No</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Yes</td></tr>
-          <tr><td class="p-2">Course & Level 4 review</td><td class="p-2">Draft/view</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Yes + override</td></tr>
-          <tr><td class="p-2">Assign roles & suspend/restore</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Below Level 3</td><td class="p-2">All non-protected</td></tr>
-          <tr><td class="p-2">Delete accounts & site settings</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Yes</td></tr>
+          <tr><td class="p-2">Course &amp; Level 4 review</td><td class="p-2">Draft/view</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Yes + override</td></tr>
+          <tr><td class="p-2">Assign roles &amp; suspend/restore</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Below Level 3</td><td class="p-2">All non-protected</td></tr>
+          <tr><td class="p-2">Delete accounts &amp; site settings</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Yes</td></tr>
         </tbody></table></div>`;
       box.querySelector("#admin-pref-language").value = prefs.language;
       box.querySelector("#admin-pref-theme").value = prefs.theme;
@@ -882,7 +882,7 @@
 
     function renderEvaluations(box) {
       const l4 = getAdminLevel() === 4;
-      box.innerHTML = `<h3 class="font-bold text-xl">Scenario Reviews</h3><div class="grid gap-3 mt-4">${members().filter(m => eligible(m) || l4).map(m => `<article class="admin-row"><b>${esc(m.member_name)}</b><p class="text-xs text-[var(--muted)]">${esc(m.submission_link || "No link")}</p><div class="flex flex-wrap gap-2 mt-2"><button class="action-btn primary cert-btn" data-id="${m.__backendId}" type="button">Approve & Certify</button>${m.certified && can("revoke") ? `<button class="action-btn danger rev-btn" data-id="${m.__backendId}" type="button">Revoke Cert</button>` : ""}${l4 ? `<button class="action-btn l4 l4-cert" data-id="${m.__backendId}" type="button">L4 Override Certify</button>` : ""}</div></article>`).join("")}</div>`;
+      box.innerHTML = `<h3 class="font-bold text-xl">Scenario Reviews</h3><div class="grid gap-3 mt-4">${members().filter(m => eligible(m) || l4).map(m => `<article class="admin-row"><b>${esc(m.member_name)}</b><p class="text-xs text-[var(--muted)]">${esc(m.submission_link || "No link")}</p><div class="flex flex-wrap gap-2 mt-2"><button class="action-btn primary cert-btn" data-id="${m.__backendId}" type="button">Approve &amp; Certify</button>${m.certified && can("revoke") ? `<button class="action-btn danger rev-btn" data-id="${m.__backendId}" type="button">Revoke Cert</button>` : ""}${l4 ? `<button class="action-btn l4 l4-cert" data-id="${m.__backendId}" type="button">L4 Override Certify</button>` : ""}</div></article>`).join("")}</div>`;
       box.querySelectorAll(".cert-btn").forEach(b => b.onclick = async () => {
         const m = members().find(x => x.__backendId === b.dataset.id);
         await store.update({ ...m, certified: true, completed_at: new Date().toISOString() });

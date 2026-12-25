@@ -1,7 +1,9 @@
 import { useState } from "react";
+
 import { base44 } from "@/api/base44Client";
 import { useToast } from "@/components/ui/use-toast";
 import { LOGO_URL, NAME_REGEX } from "@/lib/trainingConfig";
+import { getT } from "@/lib/i18n";
 
 export default function AuthGate({ user, onProfileLoaded }) {
   const { toast } = useToast();
@@ -9,8 +11,11 @@ export default function AuthGate({ user, onProfileLoaded }) {
   const [name, setName] = useState(
     user?.full_name || user?.name || ""
   );
+
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const t = getT(user?.language || "en");
 
   const handleCreateProfile = async (event) => {
     event.preventDefault();
@@ -24,7 +29,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
     }
 
     if (!NAME_REGEX.test(cleanName)) {
-      setError("Enter a valid name using letters and spaces.");
+      setError(t("auth.name_error"));
       return;
     }
 
@@ -33,11 +38,19 @@ export default function AuthGate({ user, onProfileLoaded }) {
     try {
       // First check whether this authenticated account already owns a profile.
       const existing = await base44.entities.Member.filter({
-        created_by_id: user.id
+        created_by_id: user.id,
       });
 
       if (existing.length > 0) {
-        onProfileLoaded(existing[0]);
+        const profile = existing[0];
+
+        if (profile.account_active === false) {
+          setError(t("auth.suspended"));
+          setLoading(false);
+          return;
+        }
+
+        onProfileLoaded(profile);
         return;
       }
 
@@ -52,7 +65,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
         theme: "dark",
         text_size: 5,
         account_active: true,
-        welcome_seen: false
+        welcome_seen: false,
       });
 
       if (!created?.id) {
@@ -60,8 +73,8 @@ export default function AuthGate({ user, onProfileLoaded }) {
       }
 
       toast({
-        title: "Profile created",
-        description: "Your training profile is ready."
+        title: t("msg.profile_created"),
+        description: "Your training profile is ready.",
       });
 
       onProfileLoaded(created);
@@ -85,6 +98,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
           className="absolute -top-32 -left-32 w-[430px] h-[430px] rounded-full opacity-40 blur-[70px]"
           style={{ background: "#165d90" }}
         />
+
         <div
           className="absolute -bottom-40 -right-40 w-[460px] h-[460px] rounded-full opacity-40 blur-[70px]"
           style={{ background: "#744b94" }}
@@ -144,7 +158,7 @@ export default function AuthGate({ user, onProfileLoaded }) {
             className="mb-4 p-3 rounded-lg text-sm"
             style={{
               background: "rgba(220,38,38,0.12)",
-              color: "#ef4444"
+              color: "#ef4444",
             }}
           >
             {error}
@@ -155,9 +169,10 @@ export default function AuthGate({ user, onProfileLoaded }) {
           <div>
             <label
               htmlFor="member-name"
-              className="block text-sm font-semibold mb-2"
+              className="block text-sm font-bold mb-2"
+              style={{ color: "var(--training-ink)" }}
             >
-              Display name
+              {t("auth.username")}
             </label>
 
             <input
@@ -169,17 +184,17 @@ export default function AuthGate({ user, onProfileLoaded }) {
               onChange={(event) => setName(event.target.value)}
               placeholder="Enter your name"
               required
-              className="w-full rounded-xl p-3 border bg-transparent"
+              className="input-field w-full rounded-xl p-3 border bg-transparent"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading || !user?.id || !user?.email}
-            className="w-full py-3 rounded-xl font-bold transition disabled:opacity-50"
+            className="btn-primary w-full py-3 rounded-xl font-bold transition disabled:opacity-50"
             style={{
               background: "#2563eb",
-              color: "#ffffff"
+              color: "#ffffff",
             }}
           >
             {loading ? "Creating profile..." : "Create training profile"}
