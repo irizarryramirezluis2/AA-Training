@@ -110,6 +110,7 @@
       <div class="prism-surface p-2 flex gap-1 overflow-x-auto">
         <button class="nav-btn active" type="button" data-slide="dashboard">Dashboard</button>
         <button class="nav-btn" type="button" data-slide="course">Course Submissions</button>
+        <button class="nav-btn" type="button" data-slide="level4">Level 4 Scenario</button>
         <button class="nav-btn" type="button" data-slide="achievement">Achievements</button>
         <button class="nav-btn" type="button" data-slide="qa">Q&amp;A</button>
         <button class="nav-btn" type="button" data-slide="settings">Settings</button>
@@ -130,7 +131,6 @@
           </div>
         </div>
         <div id="member-announcements" class="grid gap-4 mt-6"></div>
-        <section id="member-scenario" class="prism-surface p-6 mt-6"></section>
       </section>
 
       <section id="slide-course" class="slide">
@@ -138,6 +138,10 @@
           <h2 class="heading-font text-2xl">Course Submissions</h2>
           <div id="course-levels-grid" class="grid lg:grid-cols-3 gap-5 mt-6"></div>
         </div>
+      </section>
+
+      <section id="slide-level4" class="slide">
+        <section id="member-scenario" class="prism-surface p-6"></section>
       </section>
 
       <section id="slide-achievement" class="slide">
@@ -168,6 +172,13 @@
             <input id="settings-name" class="input-field" type="text">
             <button id="save-name" class="action-btn primary mt-3" type="button">Save Username</button>
           </div>
+          <form id="admin-code-form" class="glass-card p-5 mt-5">
+            <h3 class="font-bold">Admin access code / Código de acceso admin</h3>
+            <label class="block text-sm mt-3 mb-2" for="admin-code-input">Admin Level Code / Código de nivel admin</label>
+            <input id="admin-code-input" class="input-field" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="Enter alphanumeric admin code" aria-describedby="admin-code-status">
+            <button id="redeem-admin-code" class="action-btn primary mt-3" type="submit">Verify Admin Code / Verificar código</button>
+            <p id="admin-code-status" class="text-sm text-[var(--muted)] mt-2 helper" aria-live="polite"></p>
+          </form>
           <div class="glass-card p-5 mt-5">
             <h3 class="font-bold">Scenario Settings &amp; Catalog</h3>
             <p class="text-sm text-[var(--muted)] mt-1">Configure default scenario options and review all available scenarios and reference URLs.</p>
@@ -236,11 +247,24 @@
     const USED_CODES_KEY = "prism_used_admin_codes_v1";
     const SCENARIO_PREFS_KEY = "prism_scenario_prefs_v1";
 
-    const ADMIN_CODES = {
+    const MFA_CODES = {
       1: ["L1A7M2Q", "L1K9P4X", "L1N3V8Z", "L1R6W2B", "L1T5C9H"],
       2: ["L2B8D3F", "L2G4J7K", "L2M9N2P", "L2Q5R8S", "L2W1X6Y"],
       3: ["L3C7E2H", "L3K4M8N", "L3P9Q3R", "L3S6T1V", "L3X2Z5W"],
       4: ["L4D8F3G", "L4H5J9K", "L4N2P6Q", "L4R7T1V", "L4Y4Z8B"]
+    };
+
+    const ADMIN_CODES = {
+      "1357441": 1,
+      "13557441-north": 2,
+      "1357441-ncalifornia": 3,
+      "1357n-california-441": 4
+    };
+
+    const COMMAND_LEVELS = {
+      "/announce": 2, "/pin": 2, "/schedule": 2, "/feature": 2,
+      "/faq": 2, "/translate": 2, "/assign": 3, "/escalate": 3,
+      "/resolve": 3, "/block": 2, "/report": 2
     };
 
     const COURSE_LEVELS = [
@@ -298,7 +322,7 @@
       level1_cert_url: "", level2_cert1_url: "", level2_cert2_url: "", level3_cert_url: "",
       level1_status: "not_submitted", level2_status: "not_submitted", level3_status: "not_submitted",
       level1_feedback: "", level2_feedback: "", level3_feedback: "",
-      certified: false, completed_at: "", account_active: true, account_status: "active", admin_level: null,
+      certified: false, completed_at: "", certification_override_used: false, account_active: true, account_status: "active", admin_level: null,
       assigned_scenario: 0, submission_link: "", submission_status: "", admin_feedback: "", grade: "",
       record_type: "member", question_text: "", question_author: "", question_date: "", answer_text: "",
       announcement_title: "", announcement_body: "", announcement_author: "", announcement_archived: false,
@@ -319,11 +343,13 @@
     let allData = [], currentRecord = null, adminSession = null, pendingOverride = null;
 
     const clean = v => String(v || "").trim();
-    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
+    const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const norm = v => clean(v).replace(/\s+/g, " ").toLowerCase();
     const isAaAdmin = v => norm(v) === "aa admin";
+    const isAaAdminRecord = r => Boolean(r && isAaAdmin(r.member_name));
     const isSuspended = r => Boolean(r && (r.account_active === false || r.account_status === "suspended"));
     const isViewOnly = r => Boolean(r && !isAaAdmin(r.member_name) && (r.admin_level === null || typeof r.admin_level === "undefined"));
+    const isViewOnlyUser = r => isViewOnly(r);
     const urlOK = v => { try { const u = new URL(clean(v)); return ["https:", "http:"].includes(u.protocol); } catch { return false; } };
     const genId = () => "rec_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
 
@@ -402,14 +428,21 @@
     };
     const isAdmin = () => getAdminLevel() > 0;
     const verified = () => Boolean(adminSession && adminSession.expires > Date.now());
+    const AUTHORITY = {
+      review: 1, announce: 2, certify: 2, assign: 3, revoke: 3,
+      security: 3, accounts: 4, roles: 3, settings: 4, console: 1
+    };
     const can = key => {
       if (!verified()) return false;
       const l = getAdminLevel();
-      return ({ review: l >= 1, announce: l >= 1, certify: l >= 2, assign: l >= 3, revoke: l >= 3, security: l >= 3, accounts: l >= 4, roles: l >= 1 })[key] || false;
+      return l >= (AUTHORITY[key] || 99);
     };
     const statusFor = (r, n) => clean(r[`level${n}_status`]) !== "not_submitted" ? r[`level${n}_status`] : (r[`level${n}_complete`] ? "approved" : "not_submitted");
     const approved = (r, n) => statusFor(r, n) === "approved";
     const eligible = r => approved(r, 1) && approved(r, 2) && approved(r, 3);
+    const levelUnlocked = (r, n) => n === 1 || (n === 2 && approved(r, 1)) || (n === 3 && approved(r, 2));
+    const level4Unlocked = r => eligible(r) || Boolean(r?.certification_override_used);
+    const certUnlocked = r => Boolean(r?.certified) && level4Unlocked(r);
     const scenario = r => SCENARIOS[Number(r.assigned_scenario || 0) - 1];
     const badge = s => `<span class="status-pill ${s === "approved" ? "status-ok" : s === "needs_improvement" ? "status-bad" : s === "locked" ? "status-lock" : ""}">${esc(s)}</span>`;
 
@@ -417,7 +450,21 @@
       await store.create({ record_type: "audit", audit_action: action, audit_result: result, audit_target: target, audit_admin: currentRecord?.member_name || "system", audit_date: new Date().toISOString(), audit_message: message });
     }
 
+    function canOpenSlide(name) {
+      if (!currentRecord) return false;
+      if (name === "achievement" && (isViewOnlyUser(currentRecord) || !certUnlocked(currentRecord))) {
+        toast("Complete Levels 1-3 and get scenario certification to unlock Achievements.", true);
+        return false;
+      }
+      if (name === "level4" && !level4Unlocked(currentRecord)) {
+        toast("Complete Levels 1-3 and get approval to unlock Level 4.", true);
+        return false;
+      }
+      return true;
+    }
+
     function openSlide(name) {
+      if (!canOpenSlide(name)) return;
       document.querySelectorAll(".slide").forEach(x => x.classList.toggle("active", x.id === "slide-" + name));
       document.querySelectorAll("[data-slide]").forEach(x => x.classList.toggle("active", x.dataset.slide === name));
     }
@@ -427,7 +474,7 @@
       const grid = document.getElementById("course-levels-grid");
       grid.innerHTML = COURSE_LEVELS.map(cfg => {
         const n = cfg.level;
-        const locked = n === 2 ? !approved(currentRecord, 1) : n === 3 ? !approved(currentRecord, 2) : false;
+        const locked = !levelUnlocked(currentRecord, n);
         const st = locked ? "locked" : statusFor(currentRecord, n);
         const inputsHtml = cfg.certCount === 2
           ? `<label class="block text-sm mt-4 mb-2" for="l2-url-1">Certificate Link 1</label>
@@ -456,7 +503,7 @@
 
       COURSE_LEVELS.forEach(cfg => {
         const n = cfg.level;
-        const locked = n === 2 ? !approved(currentRecord, 1) : n === 3 ? !approved(currentRecord, 2) : false;
+        const locked = !levelUnlocked(currentRecord, n);
         const form = document.getElementById(`course-form-${n}`);
         form.querySelectorAll("input,button").forEach(el => el.disabled = locked || ro);
         form.onsubmit = async e => {
@@ -503,17 +550,17 @@
       document.getElementById("qa-input").disabled = ro;
       document.getElementById("qa-submit").disabled = ro;
 
-      renderCourseCards(ro);
+      renderCourses(ro);
       renderScenarioSettings();
 
       const anns = allData.filter(r => r.record_type === "announcement" && !r.announcement_archived);
       document.getElementById("member-announcements").innerHTML = anns.map(a => `<article class="glass-card p-5"><div class="flex justify-between"><strong>${esc(a.announcement_title)}</strong><span class="text-xs text-[var(--muted)]">${esc(a.announcement_author)}</span></div><p class="mt-2 text-sm">${esc(a.announcement_body)}</p></article>`).join("");
 
       const scBox = document.getElementById("member-scenario"), sc = scenario(currentRecord), prefs = loadScenarioPrefs();
-      if (!eligible(currentRecord)) {
+      if (!level4Unlocked(currentRecord)) {
         scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><p class="text-sm text-[var(--muted)] mt-2">Complete Levels 1-3 to unlock your scenario. Default settings: ${esc(prefs.language)} · ${esc(prefs.theme)} · ${esc(prefs.dimensions)}.</p>`;
       } else if (!sc) {
-        scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><button id="gen-sc-btn" class="action-btn primary mt-3" type="button">Generate Balanced Scenario</button>`;
+        scBox.innerHTML = `<h2 class="heading-font text-2xl">Level 4 Scenario</h2><button id="gen-sc-btn" class="action-btn primary mt-3" type="button" ${ro ? "disabled" : ""}>Generate Balanced Scenario</button>`;
         document.getElementById("gen-sc-btn").onclick = async () => {
           const counts = SCENARIOS.map((_, i) => members().filter(m => Number(m.assigned_scenario) === i + 1).length);
           const next = counts.indexOf(Math.min(...counts)) + 1;
@@ -531,8 +578,8 @@
             <a class="resource-link" href="${esc(sc.briefUrl)}" target="_blank" rel="noopener noreferrer">Open Scenario Reference <i data-lucide="external-link"></i></a>
           </div>
           <form id="sc-form" class="mt-4 flex flex-wrap gap-2">
-            <input id="sc-url" class="input-field flex-1" type="url" placeholder="Canva project URL" value="${esc(currentRecord.submission_link)}">
-            <button class="action-btn primary" type="submit">Save Submission</button>
+            <input id="sc-url" class="input-field flex-1" type="url" placeholder="Canva project URL" value="${esc(currentRecord.submission_link)}" ${ro ? "disabled" : ""}>
+            <button class="action-btn primary" type="submit" ${ro ? "disabled" : ""}>Save Submission</button>
           </form>`;
         document.getElementById("sc-form").onsubmit = async e => {
           e.preventDefault();
@@ -545,24 +592,60 @@
         };
       }
 
-      document.getElementById("achievement-grid").innerHTML = [["Graphic Design", approved(currentRecord, 1)], ["Essentials & Suite", approved(currentRecord, 2)], ["AI Use", approved(currentRecord, 3)], ["Certified", currentRecord.certified]].map(([t, ok]) => `<article class="glass-card p-5 text-center ${ok ? "" : "opacity-40"}"><i data-lucide="${ok ? "badge-check" : "lock"}" class="w-8 h-8 mx-auto text-[var(--gold)]"></i><h3 class="font-bold mt-2">${t}</h3></article>`).join("");
-      document.getElementById("certificate-status").innerHTML = currentRecord.certified ? `<div class="certified-banner">CERTIFIED <button id="dl-cert" class="action-btn ml-3" type="button">Download Certificate</button></div>` : `<div class="glass-card p-4 text-sm text-[var(--muted)]">Complete all levels and scenario for your certificate.</div>`;
-      if (currentRecord.certified) document.getElementById("dl-cert").onclick = downloadCert;
+      renderAchievements();
 
       const qs = allData.filter(r => r.record_type === "question").sort((a, b) => new Date(b.question_date) - new Date(a.question_date));
       document.getElementById("qa-list").innerHTML = qs.map(q => `<article class="glass-card p-4"><strong>${esc(q.question_author)}</strong><p class="mt-2">${esc(q.question_text)}</p>${q.answer_text ? `<p class="mt-2 text-sm text-[var(--gold)]">Admin: ${esc(q.answer_text)}</p>` : ""}</article>`).join("") || `<p class="text-[var(--muted)] text-center py-6">No questions yet.</p>`;
 
+      const activeSlide = document.querySelector(".slide.active")?.id;
+      if (activeSlide === "slide-achievement" && !certUnlocked(currentRecord)) openSlide("dashboard");
+      if (activeSlide === "slide-level4" && !level4Unlocked(currentRecord)) openSlide("dashboard");
       if (window.lucide) lucide.createIcons();
     }
 
-    function downloadCert() {
+    function updateUI() {
+      renderAll();
+    }
+
+    async function updateRecord(record, patch) {
+      const next = { ...record, ...patch };
+      const result = await store.update(next);
+      if (result.isOk) currentRecord = next;
+      return result;
+    }
+
+    function renderCourses(ro) {
+      renderCourseCards(ro);
+    }
+
+    function renderAchievements() {
+      const unlocked = certUnlocked(currentRecord);
+      document.getElementById("achievement-grid").innerHTML = [["Graphic Design", approved(currentRecord, 1)], ["Essentials & Suite", approved(currentRecord, 2)], ["AI Use", approved(currentRecord, 3)], ["Certified", unlocked]].map(([t, ok]) => `<article class="glass-card p-5 text-center ${ok ? "" : "opacity-40"}"><i data-lucide="${ok ? "badge-check" : "lock"}" class="w-8 h-8 mx-auto text-[var(--gold)]"></i><h3 class="font-bold mt-2">${t}</h3></article>`).join("");
+      document.getElementById("certificate-status").innerHTML = unlocked
+        ? `<div class="certified-banner">CERTIFIED <button id="dl-cert" class="action-btn ml-3" type="button">Download Certificate</button></div>`
+        : `<div class="glass-card p-4 text-sm text-[var(--muted)]">Complete Levels 1-3 and receive scenario certification to unlock your certificate.</div>`;
+      if (unlocked) document.getElementById("dl-cert").onclick = downloadCertificate;
+    }
+
+    function downloadCertificate() {
+      if (!certUnlocked(currentRecord)) {
+        toast("Certificate is locked until coursework and scenario certification are verified.", true);
+        return;
+      }
       const c = document.createElement("canvas"), x = c.getContext("2d");
       c.width = 1600; c.height = 1000;
       x.fillStyle = "#07101f"; x.fillRect(0, 0, 1600, 1000);
       x.strokeStyle = "#f5c957"; x.lineWidth = 18; x.strokeRect(45, 45, 1510, 910);
       x.fillStyle = "#f5c957"; x.font = "bold 88px Georgia"; x.textAlign = "center"; x.fillText("CERTIFIED", 800, 260);
       x.fillStyle = "#f8fafc"; x.font = "62px Georgia"; x.fillText(currentRecord.member_name, 800, 510);
-      x.font = "30px sans-serif"; x.fillStyle = "#a8b4c7"; x.fillText(new Date().toLocaleDateString(), 800, 710);
+      x.font = "30px sans-serif"; x.fillStyle = "#a8b4c7";
+      const sc = scenario(currentRecord);
+      const certId = `PRISM-${currentRecord.__backendId || "LOCAL"}`;
+      x.fillText("Verified coursework: Levels 1-3 approved", 800, 640);
+      x.fillText(`Scenario: ${currentRecord.assigned_scenario || "Unassigned"} · ${sc ? sc.title : ""}`, 800, 690);
+      x.fillText(`Grade: ${clean(currentRecord.grade) || "Not specified"}`, 800, 740);
+      x.fillText(`Certificate ID: ${certId}`, 800, 790);
+      x.fillText(new Date().toLocaleDateString(), 800, 850);
       const a = document.createElement("a"); a.download = "prism-certificate.png"; a.href = c.toDataURL("image/png"); a.click();
     }
 
@@ -592,6 +675,29 @@
       toast("Username updated.");
       renderAll();
     };
+    document.getElementById("admin-code-form")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const code = clean(document.getElementById("admin-code-input")?.value).toLowerCase();
+      const status = document.getElementById("admin-code-status");
+      const targetLevel = ADMIN_CODES[code];
+      if (!currentRecord || !targetLevel) {
+        if (status) status.textContent = "Invalid admin code.";
+        await audit("admin_code_redeem", "failed", currentRecord?.member_name || "unknown", "Invalid code");
+        return;
+      }
+      if (targetLevel === 4 && !isAaAdminRecord(currentRecord)) {
+        if (status) status.textContent = "Level 4 super admin code is restricted to AA ADMIN.";
+        await audit("admin_code_redeem", "failed", currentRecord.member_name, "Level 4 restricted");
+        return;
+      }
+      const result = await updateRecord(currentRecord, { admin_level: targetLevel, account_active: true, account_status: "active" });
+      if (result.isOk) {
+        adminSession = { expires: Date.now() + 1800000, level: targetLevel };
+        if (status) status.textContent = `Verified at Level ${targetLevel}.`;
+        updateUI();
+        openAdmin();
+      }
+    });
     document.getElementById("export-data-btn").onclick = () => {
       const blob = new Blob([JSON.stringify({ allData, usedCodes: loadUsedCodes(), scenarioPrefs: loadScenarioPrefs() }, null, 2)], { type: "application/json" });
       const a = document.createElement("a"); a.download = "prism-backup.json"; a.href = URL.createObjectURL(blob); a.click();
@@ -610,7 +716,7 @@
     function openMfa(after) {
       window.pendingAction = after;
       const lvl = getAdminLevel(), used = loadUsedCodes();
-      const avail = (ADMIN_CODES[lvl] || []).filter(c => !used.includes(c)).length;
+      const avail = (MFA_CODES[lvl] || []).filter(c => !used.includes(c)).length;
       document.getElementById("mfa-copy").textContent = `Enter a single-use Level ${lvl} code (${avail} of 5 remaining).`;
       document.getElementById("mfa-token").value = "";
       document.getElementById("mfa-message").textContent = "";
@@ -621,7 +727,7 @@
       e.preventDefault();
       const code = clean(document.getElementById("mfa-token").value).toUpperCase();
       const lvl = getAdminLevel();
-      const validList = ADMIN_CODES[lvl] || [];
+      const validList = MFA_CODES[lvl] || [];
       if (!/^[A-Z0-9]{6,8}$/.test(code)) { document.getElementById("mfa-message").textContent = "Use a 6-8 character alphanumeric code."; return; }
       if (!validList.includes(code)) { document.getElementById("mfa-message").textContent = "Invalid code for your admin level."; await audit("code_verify", "failed", currentRecord.member_name, "Invalid code"); return; }
       if (loadUsedCodes().includes(code)) { document.getElementById("mfa-message").textContent = "This code has already been used."; await audit("code_verify", "blocked", currentRecord.member_name, "Reused code"); return; }
@@ -657,14 +763,101 @@
         ["assignments", "Scenario Assignment", "assign"],
         ["users", "User Management", "roles"],
         ["announce", "Announcements", "announce"],
-        ["security", "Audit Activity", "security"]
+        ["security", "Audit Activity", "security"],
+        ["settings", "Site Settings", "settings"],
+        ["console", "Command Console", "console"]
       ].filter(x => can(x[2]));
       root.querySelector("#admin-menu").innerHTML = tools.map(([id, label]) => `<button class="action-btn admin-tool" data-tool="${id}" type="button">${label}</button>`).join("");
       root.querySelectorAll(".admin-tool").forEach(b => b.onclick = () => {
         const box = root.querySelector("#admin-workspace");
         box.classList.remove("hidden");
-        ({ submissions: renderSubmissions, evaluations: renderEvaluations, assignments: renderAssignments, users: renderUsers, announce: renderAnnouncements, security: renderAudit }[b.dataset.tool])(box);
+        adminTool(b.dataset.tool, box);
       });
+    }
+
+    function adminTool(name, box) {
+      const tools = {
+        submissions: renderSubmissions,
+        evaluations: renderEvaluations,
+        assignments: renderAssignments,
+        users: renderUsers,
+        announce: renderAnnouncements,
+        security: renderAudit,
+        settings: renderAdminSettings,
+        console: renderConsole
+      };
+      if (tools[name]) tools[name](box);
+    }
+
+    function renderAdminSettings(box) {
+      if (!can("settings")) return;
+      const prefs = loadScenarioPrefs();
+      box.innerHTML = `
+        <h3 class="font-bold text-xl">Site Settings</h3>
+        <div class="glass-card p-4 mt-4">
+          <h4 class="font-bold">Default Scenario Settings</h4>
+          <div class="grid md:grid-cols-3 gap-3 mt-3">
+            <label class="text-sm">Language<select id="admin-pref-language" class="input-field mt-1"><option>English + Spanish</option><option>Spanish + English</option><option>English</option></select></label>
+            <label class="text-sm">Theme<select id="admin-pref-theme" class="input-field mt-1"><option>Prism Dark</option><option>Prism Light</option><option>High Contrast</option></select></label>
+            <label class="text-sm">Dimensions<select id="admin-pref-dimensions" class="input-field mt-1"><option>1080 × 1080</option><option>1080 × 1350</option><option>1920 × 1080</option></select></label>
+          </div>
+          <button id="admin-save-prefs" class="action-btn primary mt-3" type="button">Save Settings</button>
+        </div>
+        <h4 class="font-bold mt-6">Authority Matrix</h4>
+        <div class="overflow-auto mt-3"><table class="w-full text-sm"><thead><tr><th class="p-2 text-left">Capability</th><th class="p-2">Level 1</th><th class="p-2">Level 2</th><th class="p-2">Level 3</th><th class="p-2">Level 4</th></tr></thead><tbody>
+          <tr><td class="p-2">View queues &amp; logs</td><td class="p-2">Read-only</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Full + overrides</td></tr>
+          <tr><td class="p-2">Announcements, FAQ, pin, translate</td><td class="p-2">No</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Yes</td></tr>
+          <tr><td class="p-2">Course &amp; Level 4 review</td><td class="p-2">Draft/view</td><td class="p-2">Yes</td><td class="p-2">Yes</td><td class="p-2">Yes + override</td></tr>
+          <tr><td class="p-2">Assign roles &amp; suspend/restore</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Below Level 3</td><td class="p-2">All non-protected</td></tr>
+          <tr><td class="p-2">Delete accounts &amp; site settings</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">No</td><td class="p-2">Yes</td></tr>
+        </tbody></table></div>`;
+      box.querySelector("#admin-pref-language").value = prefs.language;
+      box.querySelector("#admin-pref-theme").value = prefs.theme;
+      box.querySelector("#admin-pref-dimensions").value = prefs.dimensions;
+      box.querySelector("#admin-save-prefs").onclick = async () => {
+        saveScenarioPrefs({
+          language: box.querySelector("#admin-pref-language").value,
+          theme: box.querySelector("#admin-pref-theme").value,
+          dimensions: box.querySelector("#admin-pref-dimensions").value
+        });
+        await audit("site_settings", "success", "scenario_defaults", "Updated");
+        toast("Site settings saved.");
+        renderAll();
+      };
+    }
+
+    function renderConsole(box) {
+      box.innerHTML = `
+        <h3 class="font-bold text-xl">Command Console</h3>
+        <p class="text-sm text-[var(--muted)] mt-2">Commands: /announce /pin /faq /translate /assign /escalate /resolve /block /feature /schedule /report</p>
+        <form id="admin-console-form" class="flex gap-2 mt-4">
+          <input id="admin-console-input" class="input-field flex-1" autocomplete="off" placeholder="/announce message">
+          <button class="action-btn primary" type="submit">Run</button>
+        </form>
+        <div id="admin-console-output" class="glass-card p-4 mt-4 text-sm text-[var(--muted)]">Ready.</div>`;
+      box.querySelector("#admin-console-form").onsubmit = async e => {
+        e.preventDefault();
+        await runAdminCommand(box.querySelector("#admin-console-input").value);
+      };
+    }
+
+    async function runAdminCommand(rawLine) {
+      const line = clean(rawLine);
+      const cmd = line.split(/\s+/)[0]?.toLowerCase();
+      const required = COMMAND_LEVELS[cmd];
+      if (!required) return toast("Unknown command.", true);
+      if (!verified() || getAdminLevel() < required) return toast(`Requires Admin Level ${required}+`, true);
+      await audit("console_command", "success", cmd, line);
+      toast(`Executed ${cmd}`);
+      const output = document.getElementById("admin-console-output");
+      if (output) output.textContent = `${cmd} executed at Level ${getAdminLevel()}.`;
+      const box = document.getElementById("admin-workspace");
+      const targets = {
+        "/announce": "announce", "/assign": "assignments", "/escalate": "users",
+        "/resolve": "security", "/block": "users", "/translate": "settings",
+        "/feature": "settings", "/schedule": "settings", "/report": "security"
+      };
+      if (targets[cmd] && box) adminTool(targets[cmd], box);
     }
 
     function renderSubmissions(box) {
@@ -689,24 +882,79 @@
 
     function renderEvaluations(box) {
       const l4 = getAdminLevel() === 4;
-      box.innerHTML = `<h3 class="font-bold text-xl">Scenario Reviews</h3><div class="grid gap-3 mt-4">${members().filter(m => eligible(m) || l4).map(m => `<article class="admin-row"><b>${esc(m.member_name)}</b><p class="text-xs text-[var(--muted)]">${esc(m.submission_link || "No link")}</p><div class="flex flex-wrap gap-2 mt-2"><button class="action-btn primary cert-btn" data-id="${esc(m.__backendId)}" type="button">Approve &amp; Certify</button>${m.certified && can("revoke") ? `<button class="action-btn danger rev-btn" data-id="${esc(m.__backendId)}" type="button">Revoke Cert</button>` : ""}${l4 ? `<button class="action-btn l4 l4-cert" data-id="${esc(m.__backendId)}" type="button">L4 Override Certify</button>` : ""}</div></article>`).join("")}</div>`;
-      box.querySelectorAll(".cert-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        await store.update({ ...m, certified: true, completed_at: new Date().toISOString() });
-        await audit("certify", "success", m.member_name, "Certified"); renderEvaluations(box); renderAll();
+      box.textContent = "";
+
+      const title = document.createElement("h3");
+      title.className = "font-bold text-xl";
+      title.textContent = "Scenario Reviews";
+      box.append(title);
+
+      const grid = document.createElement("div");
+      grid.className = "grid gap-3 mt-4";
+
+      members().filter(m => eligible(m) || l4).forEach(m => {
+        const article = document.createElement("article");
+        article.className = "admin-row";
+
+        const name = document.createElement("b");
+        name.textContent = m.member_name || "";
+        article.append(name);
+
+        const link = document.createElement("p");
+        link.className = "text-xs text-[var(--muted)]";
+        link.textContent = m.submission_link || "No link";
+        article.append(link);
+
+        const actions = document.createElement("div");
+        actions.className = "flex flex-wrap gap-2 mt-2";
+
+        const certBtn = document.createElement("button");
+        certBtn.className = "action-btn primary cert-btn";
+        certBtn.dataset.id = m.__backendId;
+        certBtn.type = "button";
+        certBtn.textContent = "Approve & Certify";
+        certBtn.onclick = async () => {
+          const member = members().find(x => x.__backendId === certBtn.dataset.id);
+          await store.update({ ...member, certified: true, completed_at: new Date().toISOString() });
+          await audit("certify", "success", member.member_name, "Certified"); renderEvaluations(box); renderAll();
+        };
+        actions.append(certBtn);
+
+        if (m.certified && can("revoke")) {
+          const revBtn = document.createElement("button");
+          revBtn.className = "action-btn danger rev-btn";
+          revBtn.dataset.id = m.__backendId;
+          revBtn.type = "button";
+          revBtn.textContent = "Revoke Cert";
+          revBtn.onclick = async () => {
+            const member = members().find(x => x.__backendId === revBtn.dataset.id);
+            await store.update({ ...member, certified: false });
+            await audit("revoke_cert", "success", member.member_name, "Revoked"); renderEvaluations(box); renderAll();
+          };
+          actions.append(revBtn);
+        }
+
+        if (l4) {
+          const l4Btn = document.createElement("button");
+          l4Btn.className = "action-btn l4 l4-cert";
+          l4Btn.dataset.id = m.__backendId;
+          l4Btn.type = "button";
+          l4Btn.textContent = "L4 Override Certify";
+          l4Btn.onclick = () => {
+            const member = members().find(x => x.__backendId === l4Btn.dataset.id);
+            requestL4(`Force certify ${member.member_name}?`, async () => {
+              await store.update({ ...member, certified: true, certification_override_used: true, completed_at: new Date().toISOString() });
+              await audit("l4_cert_override", "success", member.member_name, "Override certify"); renderEvaluations(box); renderAll();
+            });
+          };
+          actions.append(l4Btn);
+        }
+
+        article.append(actions);
+        grid.append(article);
       });
-      box.querySelectorAll(".rev-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        await store.update({ ...m, certified: false });
-        await audit("revoke_cert", "success", m.member_name, "Revoked"); renderEvaluations(box); renderAll();
-      });
-      box.querySelectorAll(".l4-cert").forEach(b => b.onclick = () => {
-        const m = members().find(x => x.__backendId === b.dataset.id);
-        requestL4(`Force certify ${m.member_name}?`, async () => {
-          await store.update({ ...m, certified: true, completed_at: new Date().toISOString() });
-          await audit("l4_cert_override", "success", m.member_name, "Override certify"); renderEvaluations(box); renderAll();
-        });
-      });
+
+      box.append(grid);
     }
 
     function renderAssignments(box) {
@@ -720,17 +968,41 @@
     }
 
     function renderUsers(box) {
-      const canSaveRole = getAdminLevel() >= 3, l4 = getAdminLevel() === 4;
-      box.innerHTML = `<h3 class="font-bold text-xl">User Management</h3><div class="grid gap-3 mt-4">${members().map(m => `<article class="admin-row"><b>${esc(m.member_name)}</b><div class="flex flex-wrap gap-2 mt-2"><select class="input-field max-w-[180px] r-sel" data-id="${m.__backendId}" ${canSaveRole && !isAaAdmin(m.member_name) ? "" : "disabled"}><option value="null">View Only</option><option value="0">Level 0 (Member)</option><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option></select>${(m.admin_level === null || typeof m.admin_level === "undefined") ? `<button class="action-btn primary g0-btn" data-id="${m.__backendId}" type="button">Grant Regular (0)</button>` : ""}${canSaveRole && !isAaAdmin(m.member_name) ? `<button class="action-btn soft sr-btn" data-id="${m.__backendId}" type="button">Save Role</button>` : ""}${l4 && !isAaAdmin(m.member_name) ? `<button class="action-btn danger del-btn" data-id="${m.__backendId}" type="button">Delete User</button>` : ""}</div></article>`).join("")}</div>`;
+      const level = getAdminLevel(), l4 = level === 4;
+      const canManage = m => {
+        if (isAaAdminRecord(m)) return false;
+        if (l4) return true;
+        const target = Number(m.admin_level);
+        return level === 3 && (!Number.isInteger(target) || target < 3);
+      };
+      box.innerHTML = `<h3 class="font-bold text-xl">User Management</h3><div class="grid gap-3 mt-4">${members().map(m => {
+        const editable = canManage(m);
+        const safeId = esc(String(m.__backendId));
+        const options = `<option value="null">View Only</option><option value="0">Level 0 (Member)</option><option value="1">Level 1</option><option value="2">Level 2</option>${l4 ? `<option value="3">Level 3</option><option value="4">Level 4</option>` : `<option value="3" disabled>Level 3 (protected)</option><option value="4" disabled>Level 4 (protected)</option>`}`;
+        return `<article class="admin-row"><b>${esc(m.member_name)}</b><div class="flex flex-wrap gap-2 mt-2"><select class="input-field max-w-[180px] r-sel" data-id="${safeId}" ${editable ? "" : "disabled"}>${options}</select>${(m.admin_level === null || typeof m.admin_level === "undefined") && editable ? `<button class="action-btn primary g0-btn" data-id="${safeId}" type="button">Grant Regular (0)</button>` : ""}${editable ? `<button class="action-btn soft sr-btn" data-id="${safeId}" type="button">Save Role</button><button class="action-btn soft susp-btn" data-id="${safeId}" type="button">${isSuspended(m) ? "Restore" : "Suspend"}</button>` : ""}${l4 && !isAaAdminRecord(m) ? `<button class="action-btn danger del-btn" data-id="${safeId}" type="button">Delete User</button>` : ""}</div></article>`;
+      }).join("")}</div>`;
       box.querySelectorAll(".r-sel").forEach(s => { const lv = members().find(x => x.__backendId === s.dataset.id).admin_level; s.value = lv === null || typeof lv === "undefined" ? "null" : String(lv); });
       box.querySelectorAll(".g0-btn").forEach(b => b.onclick = async () => {
         const m = members().find(x => x.__backendId === b.dataset.id);
         await store.update({ ...m, admin_level: 0 }); await audit("role_grant_0", "success", m.member_name, "Promoted to 0"); renderUsers(box);
       });
       box.querySelectorAll(".sr-btn").forEach(b => b.onclick = async () => {
-        const m = members().find(x => x.__backendId === b.dataset.id), val = box.querySelector(`.r-sel[data-id="${m.__backendId}"]`).value;
-        await store.update({ ...m, admin_level: val === "null" ? null : Number(val) });
+        const m = members().find(x => x.__backendId === b.dataset.id);
+        const sel = Array.from(box.querySelectorAll(".r-sel")).find(x => x.dataset.id === String(m.__backendId));
+        if (!sel) return toast("Unable to find role selector.", true);
+        const val = sel.value;
+        const target = val === "null" ? null : Number(val);
+        if (!canManage(m) || (level === 3 && target !== null && target >= 3)) return toast("Role exceeds your authority.", true);
+        await store.update({ ...m, admin_level: target });
         await audit("role_saved", "success", m.member_name, `Set to ${val}`); toast("Role updated."); renderUsers(box);
+      });
+      box.querySelectorAll(".susp-btn").forEach(b => b.onclick = async () => {
+        const m = members().find(x => x.__backendId === b.dataset.id);
+        if (!canManage(m)) return toast("Account exceeds your authority.", true);
+        const restoring = isSuspended(m);
+        await store.update({ ...m, account_active: restoring, account_status: restoring ? "active" : "suspended" });
+        await audit("account_status", "success", m.member_name, restoring ? "Restored" : "Suspended");
+        renderUsers(box);
       });
       box.querySelectorAll(".del-btn").forEach(b => b.onclick = async () => {
         const m = members().find(x => x.__backendId === b.dataset.id);
