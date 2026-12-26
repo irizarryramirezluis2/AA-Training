@@ -1013,7 +1013,24 @@
 
     function renderAnnouncements(box) {
       const rows = allData.filter(r => r.record_type === "announcement" && !r.announcement_archived);
-      box.innerHTML = `<h3 class="font-bold text-xl">Announcements</h3><form id="af" class="grid gap-2 mt-3"><input id="at" class="input-field" placeholder="Title" required><textarea id="ab" class="input-field" placeholder="Message" required></textarea><button class="action-btn primary w-fit" type="submit">Publish</button></form><div class="grid gap-2 mt-4">${rows.map(a => `<article class="admin-row"><b>${esc(a.announcement_title)}</b><p class="text-sm">${esc(a.announcement_body)}</p><button class="action-btn danger mt-2 ua" data-id="${a.__backendId}" type="button">Unpublish</button></article>`).join("")}</div>`;
+      box.innerHTML = `<h3 class="font-bold text-xl">Announcements</h3><form id="af" class="grid gap-2 mt-3"><input id="at" class="input-field" placeholder="Title" required><textarea id="ab" class="input-field" placeholder="Message" required></textarea><button class="action-btn primary w-fit" type="submit">Publish</button></form><div id="announcement-list" class="grid gap-2 mt-4"></div>`;
+      const list = box.querySelector("#announcement-list");
+      rows.forEach(a => {
+        const article = document.createElement("article");
+        article.className = "admin-row";
+        const title = document.createElement("b");
+        title.textContent = a.announcement_title || "";
+        const body = document.createElement("p");
+        body.className = "text-sm";
+        body.textContent = a.announcement_body || "";
+        const button = document.createElement("button");
+        button.className = "action-btn danger mt-2 ua";
+        button.dataset.id = a.__backendId;
+        button.type = "button";
+        button.textContent = "Unpublish";
+        article.append(title, body, button);
+        list.append(article);
+      });
       box.querySelector("#af").onsubmit = async e => {
         e.preventDefault();
         await store.create({ record_type: "announcement", announcement_title: clean(box.querySelector("#at").value), announcement_body: clean(box.querySelector("#ab").value), announcement_author: currentRecord.member_name });
